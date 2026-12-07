@@ -7,10 +7,9 @@ export type AuthContextValue = {
   configured: boolean
   configurationError: boolean
   authError: string | null
-  signIn: (email: string, password: string) => Promise<void>
+  signIn: (pin: string) => Promise<void>
+  updatePin: (pin: string) => Promise<void>
   signOut: () => Promise<void>
-  sendPasswordReset: () => Promise<void>
-  updatePassword: (password: string) => Promise<void>
 }
 
 export const AuthContext = createContext<AuthContextValue | null>(null)

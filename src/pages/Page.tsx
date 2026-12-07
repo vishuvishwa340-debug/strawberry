@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { format } from 'date-fns'
 import { FileSpreadsheet, Plus, Search, Upload, Download, Trash2 } from 'lucide-react'
@@ -6,6 +6,7 @@ import { TradeEntryModal } from '../components/trades/TradeEntryModal'
 import { realizedPnl, useTrades, type TradeRecord } from '../contexts/tradesStore'
 import { useAuth } from '../contexts/authStore'
 import { isSupabaseConfigured } from '../lib/supabase'
+import { exportTrades } from '../lib/tradeExport'
 import '../App.css'
 
 const copy: Record<string, { title: string; eyebrow: string; description: string; action: string }> = {
@@ -50,25 +51,10 @@ function positiveNumber(value: unknown) {
   return Number.isFinite(number) && number > 0 ? number : null
 }
 
-function exportTrades(trades: TradeRecord[]) {
-  const header = ['Date', 'Symbol', 'Side', 'Quantity', 'Entry Price', 'Exit Price', 'Charges', 'Realized P&L', 'Source', 'Notes']
-  const rows = trades.map(trade => [
-    trade.tradeDate, trade.symbol, trade.side, trade.quantity, trade.entryPrice, trade.exitPrice ?? '',
-    trade.charges, realizedPnl(trade) ?? '', trade.source ?? 'MANUAL', trade.notes,
-  ])
-  const csv = [header, ...rows].map(row => row.map(value => `"${String(value).replace(/"/g, '""')}"`).join(',')).join('\r\n')
-  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
-  const link = document.createElement('a')
-  link.href = url
-  link.download = 'strawberry-trades.csv'
-  link.click()
-  URL.revokeObjectURL(url)
-}
-
 export default function Page({ kind }: { kind: string }) {
   const data = copy[kind] ?? copy.investments
   const { trades, addTrades, clearTrades, loading, loadError } = useTrades()
-  const { session } = useAuth()
+  const { session, updatePin } = useAuth()
   const cloudStorage = isSupabaseConfigured && Boolean(session)
   const navigate = useNavigate()
   const [query, setQuery] = useState('')
@@ -78,6 +64,9 @@ export default function Page({ kind }: { kind: string }) {
   const [ocrText, setOcrText] = useState('')
   const [preview, setPreview] = useState<PreviewRow[]>([])
   const [fileName, setFileName] = useState('')
+  const [newPin, setNewPin] = useState('')
+  const [pinBusy, setPinBusy] = useState(false)
+  const [pinMessage, setPinMessage] = useState('')
   const fileInput = useRef<HTMLInputElement>(null)
 
   const filtered = trades.filter(trade => `${trade.symbol} ${trade.side} ${trade.tradeDate}`.toLowerCase().includes(query.toLowerCase()))
@@ -110,7 +99,7 @@ export default function Page({ kind }: { kind: string }) {
     if (isUpload || isImport) fileInput.current?.click()
     else if (isReport) exportTrades(trades)
     else if (isSettings) {
-      if (window.confirm('Delete every trade record in the current storage location? This cannot be undone.')) {
+      if (window.confirm('Delete every trade record in the shared workspace for all users? This cannot be undone.')) {
         try {
           await clearTrades()
           setError('')
@@ -196,6 +185,26 @@ export default function Page({ kind }: { kind: string }) {
     }
   }
 
+  async function changeSharedPin(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setError('')
+    setPinMessage('')
+    if (!/^\d{8,32}$/.test(newPin)) {
+      setError('PINs must contain 8 to 32 digits.')
+      return
+    }
+    setPinBusy(true)
+    try {
+      await updatePin(newPin)
+      setNewPin('')
+      setPinMessage('Shared PIN updated. Use the new PIN next time you sign in.')
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Could not update the shared PIN.')
+    } finally {
+      setPinBusy(false)
+    }
+  }
+
   return (
     <div className="page">
       <div className="page-heading">
@@ -234,7 +243,7 @@ export default function Page({ kind }: { kind: string }) {
             {preview.length > 0 && <div className="preview-wrap"><div className="preview-head"><div><strong>{fileName}</strong><span>Previewing {Math.min(preview.length, 10)} of {preview.length} rows</span></div><button className="primary-button compact" disabled={busy} onClick={() => { void importPreview() }}>{busy ? 'Importing…' : 'Validate & import'}</button></div><div className="table-scroll"><table><thead><tr>{Object.keys(preview[0]).map(key => <th key={key}>{key}</th>)}</tr></thead><tbody>{preview.slice(0, 10).map((row, index) => <tr key={index}>{Object.values(row).map((value, cell) => <td key={cell}>{value instanceof Date ? format(value, 'yyyy-MM-dd') : String(value)}</td>)}</tr>)}</tbody></table></div></div>}
           </div>
         ) : kind === 'settings' ? (
-          <div className="settings-content"><div><strong>Storage mode</strong><p>{cloudStorage ? `Supabase cloud storage · ${session?.user.email ?? 'account'}.` : 'Local browser storage — records stay on this device and this browser profile.'}</p></div><div><strong>Backups</strong><p>{cloudStorage ? 'Your trades are stored in your Supabase account.' : 'Local records are not synced or backed up. Export a CSV from Reports to keep a copy.'}</p></div></div>
+          <div className="settings-content"><div><strong>Storage mode</strong><p>{cloudStorage ? 'Shared Supabase workspace · opened with the shared PIN.' : 'Enter the shared PIN to load cloud records.'}</p></div><div><strong>Workspace access</strong><p>Anyone with the shared PIN can view, add, update, and delete every trade in this workspace.</p></div>{session && <div><strong>Change shared PIN</strong><p>Changing it updates the PIN for everyone who uses this workspace.</p><form className="form-grid" onSubmit={event => { void changeSharedPin(event) }}><label className="full-width">New PIN (8–32 digits)<input type="password" inputMode="numeric" pattern="[0-9]{8,32}" minLength={8} maxLength={32} autoComplete="new-password" value={newPin} onChange={event => setNewPin(event.target.value)} required /></label><button className="primary-button compact" type="submit" disabled={pinBusy}>{pinBusy ? 'Updating…' : 'Update shared PIN'}</button></form>{pinMessage && <p className="success-message" role="status">{pinMessage}</p>}</div>}</div>
         ) : kind === 'investments' ? (
           <div className="table-scroll"><table><thead><tr><th>Date</th><th>Symbol</th><th>Quantity</th><th>Buy price</th><th>Cost</th><th>Source</th></tr></thead><tbody>{filtered.filter(trade => trade.side === 'BUY').map(trade => <tr key={trade.id}><td>{trade.tradeDate}</td><td>{trade.symbol}</td><td>{trade.quantity}</td><td>₹{trade.entryPrice.toFixed(2)}</td><td>₹{(trade.quantity * trade.entryPrice + trade.charges).toFixed(2)}</td><td>{trade.source ?? 'MANUAL'}</td></tr>)}</tbody></table>{!filtered.some(trade => trade.side === 'BUY') && <Empty title="No buy transactions yet" detail="Add a trade to see investment entries here." />}</div>
         ) : kind === 'holdings' || kind === 'allocation' ? (
@@ -244,7 +253,7 @@ export default function Page({ kind }: { kind: string }) {
         )}
       </section>
       {error && <div className={error.startsWith('Imported ') ? 'success-message' : 'form-error'} role="status">{error}</div>}
-      <p className="local-data-note">{isUpload ? 'OCR text is not trusted as a trade until you review and manually enter the details.' : isImport ? 'Imports use a best-effort column-name match. Review validation results; duplicate and invalid rows are skipped.' : cloudStorage ? 'Your trade records are loaded from your Supabase account.' : 'Records shown here come from this device. Market value is not calculated without an actual market quote.'}</p>
+      <p className="local-data-note">{isUpload ? 'OCR text is not trusted as a trade until you review and manually enter the details.' : isImport ? 'Imports use a best-effort column-name match. Review validation results; duplicate and invalid rows are skipped.' : cloudStorage ? 'Records shown here are shared with every verified workspace account.' : 'Sign in to load shared records. Market value is not calculated without an actual market quote.'}</p>
       {adding && <TradeEntryModal onClose={() => setAdding(false)} />}
     </div>
   )

@@ -35,7 +35,6 @@ export function AppLayout({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false)
   const navigate = useNavigate()
   const { session, signOut } = useAuth()
-  const accountEmail = session?.user.email
   const cloudStorage = isSupabaseConfigured && Boolean(session)
 
   async function logout() {
@@ -72,7 +71,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
           ))}
         </nav>
         <div className="sidebar-user">
-          <div className="user-copy"><strong>{accountEmail ?? 'Personal Account'}</strong><span>{cloudStorage ? 'Supabase account' : 'Local device'}</span></div>
+          <div className="user-copy"><strong>{session ? 'Shared workspace' : 'Personal Account'}</strong><span>{cloudStorage ? 'Supabase account' : 'Local device'}</span></div>
           {session && <button className="icon-button" onClick={() => { void logout() }} aria-label="Sign out"><LogOut size={17} /></button>}
         </div>
       </aside>

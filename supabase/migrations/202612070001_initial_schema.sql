@@ -117,7 +117,7 @@ alter table audit_logs enable row level security;
 create or replace function auth_uid() returns uuid language sql stable as $$ select auth.uid() $$;
 do $$ declare t text; begin
   foreach t in array array['investments','holdings','trades','transactions','screenshots','trading_targets','notifications','app_settings','import_batches','import_errors','audit_logs'] loop
-    execute format('create policy %I_owner_all on %I for all using (user_id = auth.uid()) with check (user_id = auth.uid())', t||'_owner', t);
+    execute format('create policy %I on %I for all using (user_id = auth.uid()) with check (user_id = auth.uid())', t||'_owner_all', t);
   end loop;
 end $$;
 create policy profiles_owner_all on profiles for all using (id = auth.uid()) with check (id = auth.uid());

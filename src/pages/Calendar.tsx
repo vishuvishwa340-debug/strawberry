@@ -83,7 +83,7 @@ export default function CalendarPage() {
           </div>
         </aside>
       </div>
-      <p className="local-data-note">{cloudStorage ? 'Calendar totals are from your Supabase records.' : 'Calendar totals use only trades recorded in this browser.'} Open trades are excluded from realized P&amp;L.</p>
+      <p className="local-data-note">{cloudStorage ? 'Calendar totals are from the shared workspace records.' : 'Calendar totals require sign-in to load shared records.'} Open trades are excluded from realized P&amp;L.</p>
       {adding && <TradeEntryModal initialDate={selectedDate} onClose={() => setAdding(false)} />}
     </div>
   )

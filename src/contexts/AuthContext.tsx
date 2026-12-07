@@ -1,7 +1,13 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import type { Session } from '@supabase/supabase-js'
-import { hasPartialSupabaseConfiguration, isSupabaseConfigured, ownerEmail, supabase } from '../lib/supabase'
+import { hasPartialSupabaseConfiguration, isSupabaseConfigured, supabase } from '../lib/supabase'
 import { AuthContext, type AuthContextValue } from './authStore'
+
+const sharedWorkspaceEmail = 'shared-workspace@strawberry.invalid'
+
+function validatePin(pin: string) {
+  if (!/^\d{8,32}$/.test(pin)) throw new Error('PINs must contain 8 to 32 digits.')
+}
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null)
@@ -45,27 +51,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     authError,
     configured: isSupabaseConfigured,
     configurationError: hasPartialSupabaseConfiguration,
-    async signIn(userId, password) {
-      if (!supabase || !ownerEmail) throw new Error('Supabase login is not configured.')
-      if (userId.trim().toLowerCase() !== 'strawberry') throw new Error('Invalid user ID or password.')
-      const { error } = await supabase.auth.signInWithPassword({ email: ownerEmail, password })
+    async signIn(pin) {
+      if (!supabase) throw new Error('Supabase login is not configured.')
+      validatePin(pin)
+      const { error } = await supabase.auth.signInWithPassword({ email: sharedWorkspaceEmail, password: pin })
+      if (error) throw error
+    },
+    async updatePin(pin) {
+      if (!supabase) throw new Error('Supabase login is not configured.')
+      validatePin(pin)
+      const { error } = await supabase.auth.updateUser({ password: pin })
       if (error) throw error
     },
     async signOut() {
       if (!supabase) return
       const { error } = await supabase.auth.signOut()
-      if (error) throw error
-    },
-    async sendPasswordReset() {
-      if (!supabase || !ownerEmail) throw new Error('Configure Supabase before requesting a password reset.')
-      const { error } = await supabase.auth.resetPasswordForEmail(ownerEmail, {
-        redirectTo: `${window.location.origin}/reset-password`,
-      })
-      if (error) throw error
-    },
-    async updatePassword(password) {
-      if (!supabase) throw new Error('Configure Supabase before updating the password.')
-      const { error } = await supabase.auth.updateUser({ password })
       if (error) throw error
     },
   }

@@ -1,6 +1,6 @@
 # Strawberry — Trading Data
 
-Day-by-day trade tracking with local browser storage and optional Supabase cloud storage.
+Day-by-day shared trade tracking with Supabase authentication and cloud storage.
 
 ## Local development
 
@@ -11,29 +11,34 @@ Day-by-day trade tracking with local browser storage and optional Supabase cloud
    npm run dev
    ```
 
-The app opens directly without a login page. Without an authenticated Supabase session, trades are saved only in this browser profile. Export CSV backups from Reports; local records do not sync between devices.
+Create `.env.local` from `.env.example` and add your Supabase project URL and publishable key before opening the workspace. Each fresh app load requires the shared 8–32 digit PIN.
 
-## Private hosting
+## Shared PIN and data rules
 
-For access limited to you and a friend, keep GitHub as the source repository and deploy through Cloudflare Pages with Cloudflare Access:
-
-1. Connect the GitHub repository to a new Cloudflare Pages project. Use build command `npm run build` and output directory `dist`.
-2. In the Pages project, open **Settings → General** and enable the access policy.
-3. Configure the production `*.pages.dev` hostname behind Access, enable email one-time PIN authentication, and allow only your email and your friend's email.
-
-Follow Cloudflare's [Pages Access instructions](https://developers.cloudflare.com/pages/configuration/preview-deployments/#access-control) and [steps to protect the production `pages.dev` domain](https://developers.cloudflare.com/pages/platform/known-issues/#enable-access-on-your-pagesdev-domain). Do not rely on a PIN embedded in the frontend; it can be bypassed.
-
-Trade records remain in each visitor's browser and are not uploaded to GitHub or Cloudflare.
+- Everyone uses the same PIN; the app does not ask users for an email or offer self-sign-up.
+- Anyone with the PIN can view, add, update, and delete every trade. Do not store records here that should be private.
+- Supabase Auth uses one internal workspace identity behind the PIN. The PIN is never embedded in the app.
+- Use a private 8–32 digit PIN and share it only with people allowed to manage the full dataset.
 
 ## Supabase setup
 
-1. To use cloud storage, create a Supabase project and copy `.env.example` to `.env.local`.
-2. Set `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, and `VITE_SUPABASE_OWNER_EMAIL`.
-3. On a new project, run the SQL migrations in `supabase/migrations/` in filename order. If you already ran the original schema migration, run only `202612080002_remove_groww_integration.sql` from this update.
-4. Existing authenticated Supabase sessions continue to use cloud storage. New trades without an authenticated session are saved locally.
-5. Restart the Vite dev server after editing `.env.local`.
+1. Create a Supabase project and copy `.env.example` to `.env.local`.
+2. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` using the values in your Supabase project.
+3. Run all SQL migrations in `supabase/migrations/` in filename order.
+4. In Supabase Auth → Users, create one confirmed user with email `shared-workspace@strawberry.invalid` and set its password to the shared PIN. This reserved address is internal; the app never asks for it or sends mail to it.
+5. In Supabase Auth → Sign In / Providers, disable **Allow new users to sign up**. Keep the Email provider enabled for the internal shared identity.
+6. Add the deployed site URL to Supabase's allowed redirect URLs. Local development uses `http://localhost:5173/**`.
+7. Restart Vite after editing `.env.local`.
 
-Cloud records are read/written under the authenticated user and protected by PostgreSQL Row Level Security. Never put a Supabase service-role key or account password in `VITE_*` variables.
+Never put a Supabase service-role key in the frontend or GitHub.
+
+## GitHub Pages deployment
+
+1. Push the project to a GitHub repository and add repository Actions secrets named `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`.
+2. In **Settings → Pages**, choose **GitHub Actions** as the source.
+3. The included workflow builds and deploys on pushes to `main` or `master`. The URL is `https://<username>.github.io/<repository>/`.
+
+The site is public, but only the shared PIN identity can access trades. Anyone who knows the PIN can view, add, update, and delete every trade.
 
 ## Build and lint
 
@@ -45,5 +50,5 @@ npm run lint
 ## Data notes
 
 - Closed-trade realized P&L is calculated from entry, exit, side, quantity and charges. Open trades are excluded.
-- Existing records in browser local storage are not uploaded automatically. Export them from Reports and import the CSV after cloud setup.
+- Existing records in browser local storage are not uploaded automatically. On the PIN screen, choose **Download previous local trades**, then import the CSV from the Import Center after opening the workspace.
 - Screenshot OCR is a review aid; extracted text does not become a verified trade until manually confirmed.

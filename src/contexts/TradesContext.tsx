@@ -1,9 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { useAuth } from './authStore'
 import { TradesContext, type NewTrade, type TradeRecord, type TradesContextValue } from './tradesStore'
-import { isSupabaseConfigured, supabase } from '../lib/supabase'
+import { supabase } from '../lib/supabase'
 
-const STORAGE_KEY = 'strawberry.trade-records.v1'
 const tradeColumns = 'id,symbol,side,quantity,entry_price,exit_price,entry_date,brokerage,stt,other_charges,notes,source_type'
 
 type TradeRow = {
@@ -19,19 +18,6 @@ type TradeRow = {
   other_charges: number | string
   notes: string | null
   source_type: TradeRecord['source']
-}
-
-function readLocalTrades(): TradeRecord[] {
-  try {
-    const saved = localStorage.getItem(STORAGE_KEY)
-    if (!saved) return []
-    const parsed: unknown = JSON.parse(saved)
-    if (!Array.isArray(parsed)) throw new Error('Saved trade data is not a list.')
-    return parsed as TradeRecord[]
-  } catch (error) {
-    console.error('Could not read saved trade records', error)
-    return []
-  }
 }
 
 function mapRow(row: TradeRow): TradeRecord {
@@ -77,87 +63,57 @@ function toDatabaseRow(trade: NewTrade, userId: string) {
 }
 
 export function TradesProvider({ children }: { children: ReactNode }) {
-  const { session, loading: authLoading } = useAuth()
+  const { session } = useAuth()
   const userId = session?.user.id
-  const cloudStorage = isSupabaseConfigured && Boolean(userId)
-  const [localTrades, setLocalTrades] = useState<TradeRecord[]>(readLocalTrades)
-  const [remoteTrades, setRemoteTrades] = useState<TradeRecord[]>([])
-  const [remoteLoading, setRemoteLoading] = useState(isSupabaseConfigured)
-  const [remoteLoadError, setRemoteLoadError] = useState<string | null>(null)
-  const trades = cloudStorage ? remoteTrades : localTrades
-  const loading = (isSupabaseConfigured && authLoading) || (cloudStorage && remoteLoading)
-  const loadError = cloudStorage ? remoteLoadError : null
+  const [trades, setTrades] = useState<TradeRecord[]>([])
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
 
   useEffect(() => {
-    if (!cloudStorage || !supabase || !userId) return
+    if (!supabase || !userId) return
 
     let active = true
     void (async () => {
       try {
         const { data, error } = await supabase.from('trades')
           .select(tradeColumns)
-          .eq('user_id', userId)
           .order('entry_date', { ascending: false })
         if (!active) return
         if (error) {
-          setRemoteLoadError(`Could not load trades: ${error.message}`)
+          setLoadError(`Could not load shared trades: ${error.message}`)
           return
         }
-        setRemoteTrades((data ?? []).map(row => mapRow(row as TradeRow)))
+        setTrades((data ?? []).map(row => mapRow(row as TradeRow)))
       } catch (reason) {
         if (!active) return
-        setRemoteLoadError(reason instanceof Error ? `Could not connect to Supabase: ${reason.message}` : 'Could not connect to Supabase.')
+        setLoadError(reason instanceof Error ? `Could not connect to Supabase: ${reason.message}` : 'Could not connect to Supabase.')
       } finally {
-        if (active) setRemoteLoading(false)
+        if (active) setLoading(false)
       }
     })()
     return () => { active = false }
-  }, [cloudStorage, userId])
+  }, [userId])
 
   async function addTrades(newTrades: NewTrade[]) {
     if (!newTrades.length) return
     if (loading) throw new Error('Trade history is still loading. Please try again in a moment.')
     if (loadError) throw new Error('Trade history could not be loaded. Resolve the connection issue before saving.')
-    if (!cloudStorage) {
-      const additions = [
-        ...newTrades.map(trade => ({ ...trade, source: trade.source ?? 'MANUAL', id: crypto.randomUUID() })),
-      ]
-      const updated = [...additions, ...localTrades]
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(updated))
-      } catch (error) {
-        console.error('Could not save trade records on this device', error)
-        throw new Error('Could not save trade records on this device. Check available browser storage.')
-      }
-      setLocalTrades(updated)
-      return
-    }
-    if (!supabase || !session) throw new Error('Sign in before saving trades.')
+    if (!supabase || !session) throw new Error('Sign in before saving shared trades.')
     const { data, error } = await supabase.from('trades')
       .insert(newTrades.map(trade => toDatabaseRow(trade, session.user.id)))
       .select(tradeColumns)
     if (error) throw new Error(`Could not save trades: ${error.message}`)
     if (!data || data.length !== newTrades.length) throw new Error('Supabase did not confirm every saved trade.')
-    setRemoteTrades(current => [...data.map(row => mapRow(row as TradeRow)), ...current])
+    setTrades(current => [...data.map(row => mapRow(row as TradeRow)), ...current])
   }
 
   async function clearTrades() {
     if (loading) throw new Error('Trade history is still loading. Please try again in a moment.')
     if (loadError) throw new Error('Trade history could not be loaded. Resolve the connection issue before deleting records.')
-    if (cloudStorage) {
-      if (!supabase || !session) throw new Error('Supabase is unavailable.')
-      const { error } = await supabase.from('trades').delete().eq('user_id', session.user.id)
-      if (error) throw new Error(`Could not delete trades: ${error.message}`)
-    } else {
-      try {
-        localStorage.setItem(STORAGE_KEY, '[]')
-      } catch (error) {
-        console.error('Could not clear local trade records', error)
-        throw new Error('Could not clear trade records from this device.')
-      }
-    }
-    if (cloudStorage) setRemoteTrades([])
-    else setLocalTrades([])
+    if (!supabase || !session) throw new Error('Sign in before deleting shared trades.')
+    const { error } = await supabase.from('trades').delete()
+    if (error) throw new Error(`Could not delete shared trades: ${error.message}`)
+    setTrades([])
   }
 
   const value: TradesContextValue = {

@@ -67,7 +67,7 @@ export default function Dashboard() {
           <div className="daily-empty"><CalendarDays size={26} /><h3>No trades logged today</h3><p>Add a trade or choose a date from the daily calendar.</p><button className="secondary-button" onClick={() => setAdding(true)}><Plus size={15} /> Log today’s trade</button></div>
         )}
       </section>
-      <p className="local-data-note">{cloudStorage ? 'Trade entries are stored in your Supabase account.' : 'Trade entries are saved only in this browser on this device. Export backups from Reports.'}</p>
+      <p className="local-data-note">{cloudStorage ? 'Trade entries are shared with all verified workspace accounts.' : 'Trade entries require sign-in and are loaded from shared cloud storage.'}</p>
       {adding && <TradeEntryModal initialDate={today} onClose={() => setAdding(false)} />}
     </div>
   )

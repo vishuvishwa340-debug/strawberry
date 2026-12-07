@@ -1,10 +1,12 @@
-import { HashRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AppLayout } from './components/layout/AppLayout'
 import Dashboard from './pages/Dashboard'
 import Page from './pages/Page'
 import CalendarPage from './pages/Calendar'
 import { TradesProvider } from './contexts/TradesContext'
 import { AuthProvider } from './contexts/AuthContext'
+import { useAuth } from './contexts/authStore'
+import Login from './pages/Login'
 
 function MainApp() {
   return (
@@ -29,12 +31,27 @@ function MainApp() {
   )
 }
 
+function AppContent() {
+  const { session, loading, configured, configurationError } = useAuth()
+  if (configurationError) return <SetupRequired />
+  if (!configured) return <Login />
+  if (loading) return <div className="auth-loading">Checking your secure session…</div>
+  if (!session) return <Login />
+  return <MainApp />
+}
+
+function SetupRequired() {
+  return <div className="auth-loading"><section className="panel auth-message"><h1>Supabase setup required</h1><p>Set the Supabase URL and publishable key, create the shared workspace Auth user with the PIN, and apply the database migrations.</p></section></div>
+}
+
 export default function App() {
   return (
-    <HashRouter>
+    <BrowserRouter basename={import.meta.env.BASE_URL}>
       <AuthProvider>
-        <MainApp />
+        <Routes>
+          <Route path="*" element={<AppContent />} />
+        </Routes>
       </AuthProvider>
-    </HashRouter>
+    </BrowserRouter>
   )
 }
