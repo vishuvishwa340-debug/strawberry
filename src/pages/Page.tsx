@@ -12,7 +12,7 @@ import '../App.css'
 const copy: Record<string, { title: string; eyebrow: string; description: string; action: string }> = {
   investments: { title: 'Investments', eyebrow: 'PORTFOLIO', description: 'Recorded buy transactions and their cost basis.', action: 'Add investment' },
   holdings: { title: 'Holdings', eyebrow: 'PORTFOLIO', description: 'Open quantity and weighted average purchase price from your trade entries.', action: 'Add trade' },
-  transactions: { title: 'Transactions', eyebrow: 'LEDGER', description: 'Your day-by-day trade entries, including open trades.', action: 'Add transaction' },
+  transactions: { title: 'Transactions', eyebrow: 'LEDGER', description: 'Your day-by-day trade entries, including open trades. Delete an entry without clearing the rest.', action: 'Add transaction' },
   uploads: { title: 'Screenshot Uploads', eyebrow: 'OCR REVIEW', description: 'Extract text from broker screenshots, then review it before entering a trade.', action: 'Choose screenshot' },
   imports: { title: 'Import Center', eyebrow: 'SPREADSHEET DATA', description: 'Preview CSV and Excel rows and validate them before adding trades.', action: 'Choose file' },
   analytics: { title: 'Analytics', eyebrow: 'INSIGHTS', description: 'Results calculated only from completed trades recorded here.', action: 'Export CSV' },
@@ -53,7 +53,7 @@ function positiveNumber(value: unknown) {
 
 export default function Page({ kind }: { kind: string }) {
   const data = copy[kind] ?? copy.investments
-  const { trades, addTrades, clearTrades, loading, loadError } = useTrades()
+  const { trades, addTrades, deleteTrade, clearTrades, loading, loadError } = useTrades()
   const { session, updatePin } = useAuth()
   const cloudStorage = isSupabaseConfigured && Boolean(session)
   const navigate = useNavigate()
@@ -67,6 +67,7 @@ export default function Page({ kind }: { kind: string }) {
   const [newPin, setNewPin] = useState('')
   const [pinBusy, setPinBusy] = useState(false)
   const [pinMessage, setPinMessage] = useState('')
+  const [deletingTradeId, setDeletingTradeId] = useState<string | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
 
   const filtered = trades.filter(trade => `${trade.symbol} ${trade.side} ${trade.tradeDate}`.toLowerCase().includes(query.toLowerCase()))
@@ -205,6 +206,19 @@ export default function Page({ kind }: { kind: string }) {
     }
   }
 
+  async function removeTrade(trade: TradeRecord) {
+    if (!window.confirm(`Delete the ${trade.side} ${trade.quantity} ${trade.symbol} trade from ${trade.tradeDate}? This cannot be undone and will remove it for everyone in the shared workspace.`)) return
+    setError('')
+    setDeletingTradeId(trade.id)
+    try {
+      await deleteTrade(trade.id)
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Could not delete the trade.')
+    } finally {
+      setDeletingTradeId(null)
+    }
+  }
+
   return (
     <div className="page">
       <div className="page-heading">
@@ -249,7 +263,7 @@ export default function Page({ kind }: { kind: string }) {
         ) : kind === 'holdings' || kind === 'allocation' ? (
           <div className="table-scroll"><table><thead><tr><th>Symbol</th><th>Open quantity</th><th>Average buy price</th><th>Invested cost</th><th>Market value</th></tr></thead><tbody>{holdings.map(item => <tr key={item.symbol}><td>{item.symbol}</td><td>{item.quantity}</td><td>₹{item.averageCost.toFixed(2)}</td><td>₹{(item.quantity * item.averageCost).toFixed(2)}</td><td>Unavailable — no live price</td></tr>)}</tbody></table>{!holdings.length && <Empty title="No open holdings" detail="Open quantities are derived from recorded buys and sells." />}</div>
         ) : (
-          <div className="table-scroll"><table><thead><tr><th>Date</th><th>Symbol</th><th>Side</th><th>Quantity</th><th>Entry</th><th>Exit</th><th>Net P&amp;L</th><th>Source</th></tr></thead><tbody>{filtered.map(trade => { const pnl = realizedPnl(trade); return <tr key={trade.id}><td>{trade.tradeDate}</td><td>{trade.symbol}</td><td><span className={`side-pill ${trade.side.toLowerCase()}`}>{trade.side}</span></td><td>{trade.quantity}</td><td>₹{trade.entryPrice.toFixed(2)}</td><td>{trade.exitPrice === undefined ? 'Open' : `₹${trade.exitPrice.toFixed(2)}`}</td><td className={pnl === null ? '' : pnl >= 0 ? 'pnl-positive' : 'pnl-negative'}>{pnl === null ? '—' : `₹${pnl.toFixed(2)}`}</td><td>{trade.source ?? 'MANUAL'}</td></tr> })}</tbody></table>{!filtered.length && <Empty title="No transactions yet" detail={query ? 'No entries match your search.' : 'Add a trade to begin building your trade history.'} />}</div>
+          <div className="table-scroll"><table><thead><tr><th>Date</th><th>Symbol</th><th>Side</th><th>Quantity</th><th>Entry</th><th>Exit</th><th>Net P&amp;L</th><th>Source</th>{kind === 'transactions' && <th>Action</th>}</tr></thead><tbody>{filtered.map(trade => { const pnl = realizedPnl(trade); return <tr key={trade.id}><td>{trade.tradeDate}</td><td>{trade.symbol}</td><td><span className={`side-pill ${trade.side.toLowerCase()}`}>{trade.side}</span></td><td>{trade.quantity}</td><td>₹{trade.entryPrice.toFixed(2)}</td><td>{trade.exitPrice === undefined ? 'Open' : `₹${trade.exitPrice.toFixed(2)}`}</td><td className={pnl === null ? '' : pnl >= 0 ? 'pnl-positive' : 'pnl-negative'}>{pnl === null ? '—' : `₹${pnl.toFixed(2)}`}</td><td>{trade.source ?? 'MANUAL'}</td>{kind === 'transactions' && <td><button className="icon-button trade-delete-button" aria-label={`Delete ${trade.symbol} trade from ${trade.tradeDate}`} title="Delete trade" disabled={deletingTradeId !== null || loading} onClick={() => { void removeTrade(trade) }}><Trash2 size={15} /></button></td>}</tr> })}</tbody></table>{!filtered.length && <Empty title="No transactions yet" detail={query ? 'No entries match your search.' : 'Add a trade to begin building your trade history.'} />}</div>
         )}
       </section>
       {error && <div className={error.startsWith('Imported ') ? 'success-message' : 'form-error'} role="status">{error}</div>}

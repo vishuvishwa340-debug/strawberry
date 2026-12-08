@@ -22,6 +22,7 @@
 
 /* Strawberry black theme and daily-trade components */
 :root{background:#050505;color:#f5f5f5;--bg:#050505;--card:#0b0b0b;--card-2:#111;--border:#1d1d1d;--muted:#858585}
+.trade-delete-button{color:#ef858a;border-color:#42272a;cursor:pointer}.trade-delete-button:hover{background:#211313;color:#ff9da1}
 body,.app-shell{background:#050505}.sidebar{background:#080808;border-color:#1b1b1b}.main-area{background:#050505}.topbar{background:rgba(5,5,5,.95);border-color:#1b1b1b}
 .metric-card,.panel{background:#0b0b0b;border-color:#1d1d1d}.metric-icon{background:#121212;border-color:#252525}.nav-item.active{background:rgba(53,212,154,.09)}
 .page-heading h1,.login-form h2,.login-quote h1{color:#f5f5f5}.pnl-positive{color:#35d49a!important}.pnl-negative{color:#ef6b73!important}.recent-panel{margin-top:12px}.daily-empty{min-height:250px;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#69758a}.daily-empty h3{margin:12px 0 4px;color:#c1c1c1;font-size:14px}.daily-empty p{margin:0 0 14px;font-size:11px}.trade-list{padding:0 15px}.trade-row{min-height:62px;border-bottom:1px solid #1b1b1b;display:grid;grid-template-columns:1.2fr 1fr 1fr .8fr;align-items:center;gap:12px;font-size:11px;color:#939393}.trade-row:last-child{border-bottom:0}.trade-row>strong:last-child{text-align:right}.trade-symbol strong,.trade-symbol span{display:block}.trade-symbol strong{color:#e7e7e7;font-size:12px}.trade-symbol span{margin-top:4px;color:#777;font-size:10px}.local-data-note{color:#646464;font-size:10px;margin:12px 2px}

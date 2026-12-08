@@ -116,12 +116,23 @@ export function TradesProvider({ children }: { children: ReactNode }) {
     setTrades([])
   }
 
+  async function deleteTrade(tradeId: string) {
+    if (loading) throw new Error('Trade history is still loading. Please try again in a moment.')
+    if (loadError) throw new Error('Trade history could not be loaded. Resolve the connection issue before deleting records.')
+    if (!supabase || !session) throw new Error('Sign in before deleting shared trades.')
+    const { data, error } = await supabase.from('trades').delete().eq('id', tradeId).select('id')
+    if (error) throw new Error(`Could not delete trade: ${error.message}`)
+    if (!data?.length) throw new Error('The trade was not deleted. It may have already been removed.')
+    setTrades(current => current.filter(trade => trade.id !== tradeId))
+  }
+
   const value: TradesContextValue = {
     trades,
     loading,
     loadError,
     addTrade: async (trade: NewTrade) => addTrades([trade]),
     addTrades,
+    deleteTrade,
     clearTrades,
   }
 

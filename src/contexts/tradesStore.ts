@@ -19,6 +19,7 @@ export type TradesContextValue = {
   loadError: string | null
   addTrade: (trade: NewTrade) => Promise<void>
   addTrades: (trades: NewTrade[]) => Promise<void>
+  deleteTrade: (tradeId: string) => Promise<void>
   clearTrades: () => Promise<void>
 }
 
